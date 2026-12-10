@@ -96,6 +96,16 @@ mode = st.radio(
           "never auto-derived, since a rebrand is not just a prefix swap.\n\n"
           "Bulk reformat: several different source SDSs, all onto the same "
           "vertical shell."))
+
+LANG_CHOICES = {"English": ("en", "EN"), "French": ("fr", "FR"), "Spanish": ("es", "ES")}
+selected_langs = st.multiselect(
+    "Languages to generate", list(LANG_CHOICES), default=list(LANG_CHOICES),
+    help="Pick only the languages you need. Only English is saved to the "
+         "product data table, so nothing is recorded if English is not selected.")
+if not selected_langs:
+    st.warning("Select at least one language.")
+    st.stop()
+lang_names = ", ".join(selected_langs)
 st.divider()
 
 st.markdown(
@@ -188,7 +198,7 @@ def sds_number_fields(key_suffix, sds_number, version, trade_name):
 
 
 def generate_all_languages(sds, intake, shell_path, base_name, sds_number_overrides=None):
-    """Render English, French, and Spanish versions of one document and
+    """Render the selected language versions (English, French, Spanish) of one document and
     return {suffix: file_path}. sds_number_overrides is an optional
     {"EN"/"FR"/"ES": sds_number_string} dict - each language version is a
     distinct controlled copy, so French and Spanish will almost always need
@@ -201,7 +211,7 @@ def generate_all_languages(sds, intake, shell_path, base_name, sds_number_overri
     sds_number_overrides = sds_number_overrides or {}
     workdir = tempfile.mkdtemp()
     out = {}
-    for lang, suffix in (("en", "EN"), ("fr", "FR"), ("es", "ES")):
+    for lang, suffix in (LANG_CHOICES[n] for n in selected_langs):
         lang_intake = dict(intake)
         override = sds_number_overrides.get(suffix)
         if override:
@@ -289,11 +299,12 @@ if mode == "Single file":
                     zip_out.write(path, os.path.basename(path))
             st.download_button("Download all (.zip)", buf.getvalue(),
                                file_name=f"{base}.zip", mime="application/zip")
-            st.success("Done - English, French, and Spanish versions generated. "
+            st.success(f"Done - {lang_names} version(s) generated. "
                       "Open each in Word and press Ctrl+A then F9 to refresh page totals.")
-            sds_draft.save_and_report(st, sds, intake, vertical=vertical,
-                                      file_name=os.path.basename(files["EN"]),
-                                      sds_number=sds_numbers.get("EN"))
+            if "EN" in files:
+                sds_draft.save_and_report(st, sds, intake, vertical=vertical,
+                                          file_name=os.path.basename(files["EN"]),
+                                          sds_number=sds_numbers.get("EN"))
             if DEEPL_API_KEY:
                 st.caption("Hard page breaks are intentionally not carried over. "
                           "French/Spanish content is machine-translated - review before "
@@ -368,7 +379,8 @@ elif mode == "Rebrand across verticals":
                                                base_name, sds_number_overrides=sds_num_jobs[v])
                 all_files.update(files)
                 names.extend(os.path.basename(p) for p in files.values())
-                draft_jobs.append((sds_copy, intake, v, files["EN"], sds_num_jobs[v].get("EN")))
+                if "EN" in files:
+                    draft_jobs.append((sds_copy, intake, v, files["EN"], sds_num_jobs[v].get("EN")))
         except DeepLError as e:
             st.error(f"Translation failed: {e}")
         else:
@@ -378,8 +390,8 @@ elif mode == "Rebrand across verticals":
                     zip_out.write(path, arcname=os.path.basename(path))
             st.download_button("Download all (.zip)", buf.getvalue(),
                                file_name="Forza_SDS_multivertical.zip", mime="application/zip")
-            st.success(f"Generated {len(names)} document(s) - English, French, and "
-                      "Spanish for each vertical: " + ", ".join(names))
+            st.success(f"Generated {len(names)} document(s) - {lang_names} for each vertical: "
+                      + ", ".join(names))
             for d_sds, d_intake, d_v, d_en, d_no in draft_jobs:
                 sds_draft.save_and_report(st, d_sds, d_intake, vertical=d_v,
                                           file_name=os.path.basename(d_en), sds_number=d_no)
@@ -438,7 +450,8 @@ elif mode == "Bulk reformat":
                                                sds_number_overrides=sds_num_jobs[fname_in])
                 all_files.update(files)
                 names.extend(os.path.basename(p) for p in files.values())
-                draft_jobs.append((s, intake, files["EN"], sds_num_jobs[fname_in].get("EN")))
+                if "EN" in files:
+                    draft_jobs.append((s, intake, files["EN"], sds_num_jobs[fname_in].get("EN")))
         except DeepLError as e:
             st.error(f"Translation failed: {e}")
         else:
@@ -448,8 +461,8 @@ elif mode == "Bulk reformat":
                     zip_out.write(path, arcname=os.path.basename(path))
             st.download_button("Download all (.zip)", buf.getvalue(),
                                file_name=f"Forza_{vertical}_batch.zip", mime="application/zip")
-            st.success(f"Generated {len(names)} document(s) - English, French, and "
-                      "Spanish for each file: " + ", ".join(names))
+            st.success(f"Generated {len(names)} document(s) - {lang_names} for each file: "
+                      + ", ".join(names))
             for d_sds, d_intake, d_en, d_no in draft_jobs:
                 sds_draft.save_and_report(st, d_sds, d_intake, vertical=vertical,
                                           file_name=os.path.basename(d_en), sds_number=d_no)
